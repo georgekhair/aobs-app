@@ -1,0 +1,6 @@
+{
+    "require": {
+        "inertiajs/inertia-laravel": "^2.0",
+        "barryvdh/laravel-dompdf": "^3.1"
+    }
+}
