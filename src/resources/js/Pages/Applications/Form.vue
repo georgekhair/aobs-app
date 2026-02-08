@@ -132,16 +132,51 @@ function onFileChange(files) {
 async function submit() {
   const fd = new FormData()
 
+  // ✅ Ensure all optional nested keys always exist
+  const safeHousing = {
+    housing_type: form.housing_info.housing_type || 'owned',
+    has_insurance: !!form.housing_info.has_insurance,
+    insurance_type: form.housing_info.insurance_type || '',
+    has_unrwa_card: !!form.housing_info.has_unrwa_card,
+    has_car: !!form.housing_info.has_car,
+    family_assets: form.housing_info.family_assets || '',
+    number_of_workers: form.housing_info.number_of_workers || 0,
+    monthly_income: form.housing_info.monthly_income || 0,
+    receives_ministry_assistance: !!form.housing_info.receives_ministry_assistance,
+    ministry_assistance_details: form.housing_info.ministry_assistance_details || '',
+    receives_other_assistance: !!form.housing_info.receives_other_assistance,
+    other_assistance_details: form.housing_info.other_assistance_details || '',
+    association_assistance: form.housing_info.association_assistance || '',
+  }
+
+  const safeAssistance = {
+    medical: !!form.assistance_request.medical,
+    humanitarian: !!form.assistance_request.humanitarian,
+    educational: !!form.assistance_request.educational,
+    has_documents: !!form.assistance_request.has_documents,
+    surgery_location: form.assistance_request.surgery_location || '',
+  }
+
   Object.entries(form.data()).forEach(([k, v]) => {
     if (k === 'documents') return
-    fd.append(k, typeof v === 'object' ? JSON.stringify(v) : (v ?? ''))
+    if (k === 'housing_info') return
+    if (k === 'assistance_request') return
+
+    fd.append(k, v ?? '')
   })
 
+  // ✅ Explicit JSON encoding (Laravel-safe)
+  fd.append('housing_info', JSON.stringify(safeHousing))
+  fd.append('assistance_request', JSON.stringify(safeAssistance))
+  fd.append('family_members', JSON.stringify(form.family_members || []))
+  fd.append('students', JSON.stringify(form.students || []))
+  fd.append('married_members', JSON.stringify(form.married_members || []))
+  fd.append('deleted_documents', JSON.stringify(form.deleted_documents || []))
+
+  // ✅ Files
   form.documents
     .filter((f) => f instanceof File)
     .forEach((file) => fd.append('documents[]', file))
-
-  fd.append('deleted_documents', JSON.stringify(form.deleted_documents))
 
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
 
@@ -173,8 +208,8 @@ async function submit() {
     window.location.href = '/applications'
 
   } catch (error) {
-    console.error(error)
-    alert('فشل رفع الملفات أو حفظ الطلب')
+    console.error(error?.response?.data || error)
+    alert('فشل حفظ الطلب — تحقق من الحقول المطلوبة')
   } finally {
     isUploading.value = false
   }

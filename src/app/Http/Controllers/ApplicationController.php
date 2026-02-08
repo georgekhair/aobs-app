@@ -99,87 +99,100 @@ class ApplicationController extends Controller
     }
 
     public function store(Request $request)
-    {
-        // 1) decode any JSON‐encoded arrays/objects from the FormData
-        $jsonFields = [
-            'family_members',
-            'students',
-            'married_members',
-            'housing_info',
-            'assistance_request',
-        ];
-        $data = $request->all();
-        foreach ($jsonFields as $f) {
-            if (isset($data[$f]) && is_string($data[$f])) {
-                $data[$f] = json_decode($data[$f], true) ?: [];
-            }
-        }
+{
+    $jsonFields = [
+        'family_members',
+        'students',
+        'married_members',
+        'housing_info',
+        'assistance_request',
+        'deleted_documents',
+    ];
 
-        // 2) validate
-        $request->validate([
-            'applicant_name' => 'required|string|max:255',
-            'id_number'      => 'required|string|max:50',
-            'id_type'        => 'required|in:palestinian,israeli',
-            'documents.*'    => 'file|mimes:pdf,jpg,jpeg,png|max:10240',
+    $data = $request->all();
+
+    foreach ($jsonFields as $f) {
+        if (isset($data[$f]) && is_string($data[$f])) {
+            $data[$f] = json_decode($data[$f], true) ?: [];
+        }
+    }
+
+    $request->validate([
+        'applicant_name' => 'required|string|max:255',
+        'id_number'      => 'required|string|max:50',
+        'id_type'        => 'required|in:palestinian,israeli',
+        'documents.*'    => 'file|mimes:pdf,jpg,jpeg,png|max:10240',
+    ]);
+
+    DB::transaction(function () use ($data, $request) {
+
+        $applicant = Applicant::create([
+            'applicant_name'   => $data['applicant_name'],
+            'beneficiary_name' => $data['beneficiary_name'] ?? '',
+            'birth_date'       => $data['birth_date'] ?? null,
+            'id_number'        => $data['id_number'],
+            'id_type'          => $data['id_type'],
+            'occupation'       => $data['occupation'] ?? '',
+            'address'          => $data['address'] ?? '',
+            'phone'            => $data['phone'] ?? '',
+            'status'           => 'draft',
         ]);
 
-        // 3) persist atomically
-        DB::transaction(function () use ($data, $request) {
-            // core applicant
-            $applicant = Applicant::create([
-                'applicant_name'   => $data['applicant_name']   ?? '',
-                'beneficiary_name' => $data['beneficiary_name'] ?? '',
-                'birth_date'       => $data['birth_date']       ?? null,
-                'id_number'        => $data['id_number']        ?? '',
-                'id_type'          => $data['id_type']          ?? '',
-                'occupation'       => $data['occupation']       ?? '',
-                'address'          => $data['address']          ?? '',
-                'phone'            => $data['phone']            ?? '',
-                'status'           => 'draft',
-            ]);
+        foreach ($data['family_members'] ?? [] as $row) {
+            $applicant->familyMembers()->create($row);
+        }
 
-            // family, students, married
-            foreach ($data['family_members']  ?? [] as $row) {
-                $applicant->familyMembers()->create($row);
-            }
-            foreach ($data['students']        ?? [] as $row) {
-                $applicant->students()->create($row);
-            }
-            foreach ($data['married_members'] ?? [] as $row) {
-                $applicant->marriedMembers()->create($row);
-            }
+        foreach ($data['students'] ?? [] as $row) {
+            $applicant->students()->create($row);
+        }
 
-            // one-to-one housing & assistance
-            if (!empty($data['housing_info'])) {
-                $applicant->housingInfo()->create($data['housing_info']);
-            }
-            if (!empty($data['assistance_request'])) {
-                $applicant->assistanceRequest()->create($data['assistance_request']);
-            }
+        foreach ($data['married_members'] ?? [] as $row) {
+            $applicant->marriedMembers()->create($row);
+        }
 
-            // health & living
-            $applicant->healthAndLiving()->create([
-                'health_description' => $data['health_description'] ?? '',
-                'living_description' => $data['living_description'] ?? '',
-                'notes'              => $data['notes']              ?? '',
-            ]);
+        $applicant->housingInfo()->create(array_merge([
+            'housing_type' => 'owned',
+            'has_insurance' => false,
+            'insurance_type' => '',
+            'has_unrwa_card' => false,
+            'has_car' => false,
+            'family_assets' => '',
+            'number_of_workers' => 0,
+            'monthly_income' => 0,
+            'receives_ministry_assistance' => false,
+            'ministry_assistance_details' => '',
+            'receives_other_assistance' => false,
+            'other_assistance_details' => '',
+            'association_assistance' => '',
+        ], $data['housing_info'] ?? []));
 
-            // document uploads
-            if ($request->hasFile('documents')) {
-                foreach ($request->file('documents') as $file) {
-                    $path = $file->store('documents', 'public');
-                    $applicant->documents()->create([
-                        'file_path'    => $path,
-                        'original_name'=> $file->getClientOriginalName(),
-                    ]);
-                }
+        $applicant->assistanceRequest()->create(array_merge([
+            'medical' => false,
+            'humanitarian' => false,
+            'educational' => false,
+            'has_documents' => false,
+            'surgery_location' => '',
+        ], $data['assistance_request'] ?? []));
+
+        $applicant->healthAndLiving()->create([
+            'health_description' => $data['health_description'] ?? '',
+            'living_description' => $data['living_description'] ?? '',
+            'notes' => $data['notes'] ?? '',
+        ]);
+
+        if ($request->hasFile('documents')) {
+            foreach ($request->file('documents') as $file) {
+                $path = $file->store('documents', 'public');
+                $applicant->documents()->create([
+                    'file_path' => $path,
+                    'original_name' => $file->getClientOriginalName(),
+                ]);
             }
-        });
+        }
+    });
 
-        return redirect()
-            ->route('applications.index')
-            ->with('success', 'تم حفظ الطلب بنجاح');
-    }
+    return redirect()->route('applications.index')->with('success', 'تم حفظ الطلب بنجاح');
+}
 
     public function edit(Applicant $applicant)
     {
