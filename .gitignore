@@ -1,19 +1,24 @@
-# Laravel and Node
-src/vendor/
+# Node & PHP
+node_modules/
+vendor/
 src/node_modules/
+src/vendor/
+src/storage/
 src/public/storage/
-src/storage/*.key
+src/public/build/
+src/public/hot/
+
+# Laravel files
 src/.env
 src/.env.*
 src/.phpunit.result.cache
-src/.vscode/
 
-# System
+# System & misc
 .DS_Store
 Thumbs.db
-
-# Docker & local
 *.log
 *.sql
 *.zip
+
+# Docker
 docker/php/storage/
